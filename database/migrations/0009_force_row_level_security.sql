@@ -25,7 +25,14 @@
 -- `benefitly_app` instead, using the password you set below. Never use the owner role's
 -- connection string for the application itself.
 
-create role benefitly_app login password 'CHANGE_ME_SET_A_REAL_PASSWORD';
+-- Roles are cluster-wide, so guard the creation: a second database on the same server (for example a
+-- test database) must be able to apply this migration without failing on the existing role.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'benefitly_app') then
+    create role benefitly_app login password 'CHANGE_ME_SET_A_REAL_PASSWORD';
+  end if;
+end $$;
 grant usage on schema public to benefitly_app;
 
 grant select on

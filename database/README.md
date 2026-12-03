@@ -32,10 +32,13 @@ part of this repository's own test process -- not just typechecked.
 0023_support_tickets.sql
 0024_member_self_service.sql
 0025_approved_pricing.sql
+0026_donor_details_matching_teams.sql
 ```
 
 Test suites, run after the migrations, as the owner role (fixtures) then `benefitly_app`:
-`bootstrap.sql` + `integration.sql`, then `members_fixtures.sql` + `members_integration.sql`, then `fees_integration.sql`, `billing_integration.sql`, `plan_gating_integration.sql`, and `growth_features_integration.sql` (the last after `members_integration.sql`).
+`bootstrap.sql` + `integration.sql`, then `members_fixtures.sql` + `members_integration.sql`, then `member_self_service_integration.sql`, `fees_integration.sql`, `billing_integration.sql`, `plan_gating_integration.sql`, `growth_features_integration.sql`, `rate_limit_integration.sql`, `support_integration.sql`, and `donor_matching_teams_integration.sql` (the last one runs as `benefitly_app` and creates its own campaign).
+
+To run the whole sequence against a fresh local PostgreSQL 16 server, the migrations and suites run in this order with `psql -v ON_ERROR_STOP=1`: every `database/migrations/00*.sql` file in name order, then the suites above. Fixtures run as the owner role, and the integration suites run as `benefitly_app`.
 
 No migration runner exists yet; apply each file with `psql -f` (or the Neon SQL editor) in this
 order, as the database's default/owner role.

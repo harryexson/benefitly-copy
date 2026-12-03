@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { DonateForm } from "@/components/donate-form";
-import { getPublishedCampaignById } from "@/lib/campaigns";
+import { getPublishedCampaignById, listCampaignTeams } from "@/lib/campaigns";
 import { percentage } from "@benefitly/domain";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export default async function DonatePage({ params }: { params: Promise<{ id: str
   const campaign = await getPublishedCampaignById(id).catch(() => null);
   if (!campaign) notFound();
 
+  const teams = await listCampaignTeams(campaign.id).catch(() => []);
   const funded = percentage(campaign.raised_amount, campaign.goal_amount);
   return (
     <>
@@ -28,7 +29,7 @@ export default async function DonatePage({ params }: { params: Promise<{ id: str
             <strong>${(campaign.raised_amount / 100).toLocaleString()}</strong> raised of ${(campaign.goal_amount / 100).toLocaleString()}
           </p>
         </section>
-        <DonateForm campaignId={campaign.id} currency={campaign.currency} />
+        <DonateForm campaignId={campaign.id} currency={campaign.currency} teams={teams.map((team) => ({ id: team.team_id, name: team.team_name }))} />
       </main>
     </>
   );

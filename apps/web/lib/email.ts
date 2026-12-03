@@ -112,6 +112,47 @@ export async function sendOrganizationInvitationEmail(input: { to: string; organ
   });
 }
 
+/**
+ * Receipt for a settled donation. Amounts are in minor units (cents). It states what the donor gave
+ * and what part was an optional tip to Benefitly; it is a record of the payment, not a tax receipt.
+ */
+export async function sendDonationReceiptEmail(input: {
+  to: string;
+  campaignTitle: string;
+  donorName: string | null;
+  giftAmount: number;
+  tipAmount: number;
+  currency: string;
+  receiptId: string;
+  paidAt: Date;
+  campaignUrl: string;
+}) {
+  const client = await getClient();
+  if (!client) throw new Error("Email is not configured on this server.");
+  const from = process.env.RESEND_FROM_EMAIL || "share@benefitly.app";
+  const money = (cents: number) =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency: input.currency.toUpperCase() }).format(cents / 100);
+  const greeting = input.donorName ? `Thank you, ${escapeHtml(input.donorName)}.` : "Thank you for your donation.";
+  const tipLine =
+    input.tipAmount > 0 ? `<tr><td>Optional tip to Benefitly</td><td style="text-align:right">${money(input.tipAmount)}</td></tr>` : "";
+  await client.emails.send({
+    from: `Benefitly <${from}>`,
+    to: input.to,
+    subject: `Your donation receipt for ${input.campaignTitle}`,
+    html: `
+      <p>${greeting}</p>
+      <p>Here is your receipt for your donation to <a href="${escapeHtml(input.campaignUrl)}">${escapeHtml(input.campaignTitle)}</a>.</p>
+      <table cellpadding="6" style="border-collapse:collapse">
+        <tr><td>Donation to the fundraiser</td><td style="text-align:right">${money(input.giftAmount)}</td></tr>
+        ${tipLine}
+        <tr><td><strong>Total charged</strong></td><td style="text-align:right"><strong>${money(input.giftAmount + input.tipAmount)}</strong></td></tr>
+      </table>
+      <p>Date: ${escapeHtml(input.paidAt.toUTCString())}<br />Receipt reference: ${escapeHtml(input.receiptId)}</p>
+      <p>The tip is optional and goes to Benefitly. It is never taken from the donation.</p>
+    `,
+  });
+}
+
 export async function sendPasswordResetEmail(input: { to: string; name: string | null; resetUrl: string }) {
   const client = await getClient();
   if (!client) throw new Error("Email is not configured on this server.");

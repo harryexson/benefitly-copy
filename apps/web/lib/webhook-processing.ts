@@ -1,7 +1,7 @@
 import type { PaymentProvider, WebhookEvent } from "@benefitly/domain";
 import { sql } from "@/lib/database";
 import { notify } from "@/lib/notifications";
-import { sendTicketConfirmationEmail } from "@/lib/email";
+import { sendDonationReceiptEmail, sendTicketConfirmationEmail } from "@/lib/email";
 import { sendTicketConfirmationSms, isSmsConfigured } from "@/lib/sms";
 
 /**
@@ -30,11 +30,38 @@ export async function processProviderWebhook(provider: PaymentProvider, event: W
       if (donation?.id) {
         await notifyDonationReceived(donation.campaign_id as string, donation.net_campaign_amount as number);
         await sendTicketConfirmationsIfAny(donation.id as string);
+        // Applies a sponsor's matching offer, if any. Idempotent: a donation is matched once.
+        await sql`select public.apply_campaign_match(${donation.id as string})`;
+        await sendDonationReceiptIfAny(donation);
       }
     } else {
       await sql`select public.fail_donation(${paymentIntentId})`;
     }
   });
+}
+
+/**
+ * Emails the donor a receipt for a settled donation. A donation with no email gets no receipt.
+ * Receipt failures are logged, not thrown: the payment has already succeeded, and a retry of the
+ * webhook must not be the thing that reports a mail-server problem.
+ */
+async function sendDonationReceiptIfAny(donation: Record<string, unknown>) {
+  const to = donation.donor_email as string | null;
+  if (!to) return;
+  const [campaign] = await sql`select title, slug from public.campaigns where id = ${donation.campaign_id as string}`;
+  const gross = donation.gross_amount as number;
+  const tip = donation.platform_contribution as number;
+  await sendDonationReceiptEmail({
+    to,
+    campaignTitle: (campaign?.title as string | undefined) ?? "your fundraiser",
+    donorName: donation.anonymous ? null : ((donation.donor_name as string | null) ?? null),
+    giftAmount: gross - tip,
+    tipAmount: tip,
+    currency: donation.currency as string,
+    receiptId: donation.id as string,
+    paidAt: new Date(donation.created_at as string),
+    campaignUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://benefitly-web.vercel.app"}/f/${(campaign?.slug as string | undefined) ?? ""}`,
+  }).catch((error) => console.error("Donation receipt email failed", error));
 }
 
 /** Member dues are charged directly on the organization's account, so there is no donation row to settle. */
