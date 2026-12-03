@@ -15,6 +15,7 @@ export type CampaignRow = {
   status: CampaignStatus;
   organizer: string;
   image: string | null;
+  owner_id: string;
 };
 
 const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=1200&q=85";
@@ -38,7 +39,7 @@ export async function listPublishedCampaigns(input: { q?: string; category?: str
 
 export async function getPublishedCampaignById(id: string): Promise<CampaignRow | null> {
   const [row] = await sql`
-    select c.id, c.slug, c.title, c.story, c.category, c.location, c.currency, c.goal_amount, c.raised_amount, c.supporter_count, c.status,
+    select c.id, c.slug, c.title, c.story, c.category, c.location, c.currency, c.goal_amount, c.raised_amount, c.supporter_count, c.status, c.owner_id,
       coalesce(o.name, p.name, 'Benefitly organizer') as organizer,
       (select m.storage_key from public.campaign_media m where m.campaign_id = c.id order by m.position asc limit 1) as image
     from public.campaigns c
@@ -52,7 +53,7 @@ export async function getPublishedCampaignById(id: string): Promise<CampaignRow 
 
 export async function getPublishedCampaignBySlug(slug: string): Promise<CampaignRow | null> {
   const [row] = await sql`
-    select c.id, c.slug, c.title, c.story, c.category, c.location, c.currency, c.goal_amount, c.raised_amount, c.supporter_count, c.status,
+    select c.id, c.slug, c.title, c.story, c.category, c.location, c.currency, c.goal_amount, c.raised_amount, c.supporter_count, c.status, c.owner_id,
       coalesce(o.name, p.name, 'Benefitly organizer') as organizer,
       (select m.storage_key from public.campaign_media m where m.campaign_id = c.id order by m.position asc limit 1) as image
     from public.campaigns c
@@ -90,4 +91,26 @@ export async function listCampaignUpdates(campaignId: string): Promise<CampaignU
     order by u.created_at desc
   `;
   return rows as unknown as CampaignUpdateItem[];
+}
+
+export type CampaignSupporter = { display_name: string; amount: number; given_at: string; team_name: string | null };
+
+/** Recent gifts for the public supporters list. The database function never returns emails. */
+export async function listCampaignSupporters(campaignId: string, limit = 10): Promise<CampaignSupporter[]> {
+  const rows = await sql`select display_name, amount, given_at, team_name from public.campaign_recent_supporters(${campaignId}, ${limit})`;
+  return rows as unknown as CampaignSupporter[];
+}
+
+export type CampaignTeam = { team_id: string; team_name: string; goal_amount: number | null; raised_amount: number; supporter_count: number };
+
+export async function listCampaignTeams(campaignId: string): Promise<CampaignTeam[]> {
+  const rows = await sql`select team_id, team_name, goal_amount, raised_amount, supporter_count from public.campaign_team_totals(${campaignId})`;
+  return rows as unknown as CampaignTeam[];
+}
+
+export type CampaignMatch = { sponsor_name: string; cap_amount: number; matched_amount: number; ends_at: string | null };
+
+export async function listCampaignMatches(campaignId: string): Promise<CampaignMatch[]> {
+  const rows = await sql`select sponsor_name, cap_amount, matched_amount, ends_at from public.campaign_match_status(${campaignId})`;
+  return rows as unknown as CampaignMatch[];
 }

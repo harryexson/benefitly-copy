@@ -15,7 +15,20 @@ export const donationIntentSchema = z.object({
   donorName: z.string().trim().max(120).optional(),
   message: z.string().trim().max(500).optional(),
   anonymous: z.boolean().default(false),
+  // Optional peer-to-peer team on the same campaign. The database checks the team belongs to it.
+  teamId: z.string().uuid().optional(),
 }).refine((value) => value.platformContribution <= value.amount, "Contribution cannot exceed donation");
+
+export const createFundraisingTeamSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  goalAmount: z.number().int().min(100).max(100_000_000).optional(),
+});
+
+export const createMatchOfferSchema = z.object({
+  sponsorName: z.string().trim().min(2).max(120),
+  capAmount: z.number().int().min(100).max(100_000_000),
+  endsAt: z.string().datetime().optional(),
+});
 
 export const organizerRegistrationSchema = z.object({
   legalName: z.string().trim().min(2).max(160),

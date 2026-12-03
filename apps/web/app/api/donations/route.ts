@@ -29,6 +29,14 @@ export const POST = withRouteErrorHandling(async function POST(request: NextRequ
     return NextResponse.json({ error: { code: "PROVIDER_UNAVAILABLE", message: `${provider} is not configured on this server.` } }, { status: 503 });
   }
 
+  // Check the team before any charge is created, so a bad team never leaves a Stripe charge without a donation row.
+  if (input.teamId) {
+    const [team] = await sql`select id from public.fundraising_teams where id = ${input.teamId} and campaign_id = ${input.campaignId}`;
+    if (!team) {
+      return NextResponse.json({ error: { code: "INVALID_TEAM", message: "That team is not part of this fundraiser." } }, { status: 400 });
+    }
+  }
+
   // The donor's optional tip is offered on every donation, whatever the organization's plan.
   const split = computeDonationSplit({ donationAmount: input.amount, platformContribution: input.platformContribution, currency: input.currency });
 
@@ -46,10 +54,14 @@ export const POST = withRouteErrorHandling(async function POST(request: NextRequ
     statementDescriptor: "BENEFITLY",
   });
 
+  // The donor's details are stored so the receipt can be emailed after settlement. Anonymous donors
+  // still get a receipt at their email, but their name is never shown publicly.
   const [donation] = await sql`
     select * from public.create_pending_donation(
       ${input.campaignId}, ${session?.user.id ?? null}, ${split.grossCharge}, ${split.platformContribution},
-      ${split.currency}, ${input.idempotencyKey}, ${charge.providerPaymentId}, ${DEFAULT_SUGGESTED_RATE}
+      ${split.currency}, ${input.idempotencyKey}, ${charge.providerPaymentId}, ${DEFAULT_SUGGESTED_RATE},
+      ${input.donorEmail ?? null}, ${input.donorName ?? null}, ${input.anonymous}, ${input.message ?? null},
+      ${input.teamId ?? null}
     )
   `;
   await sql`select public.attach_donation_provider_account(${charge.providerPaymentId}, ${destination.provider_account_id})`;
